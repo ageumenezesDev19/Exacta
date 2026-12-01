@@ -50,6 +50,16 @@ test('a high value with an exact whole-only combination takes it over one using 
   assert.equal(fractionalCents(result, products), 0);
 });
 
+test('a high value whole products cannot reach is closed by fractions past the cutoff', async () => {
+  const { findCombinationHeuristic } = await loadWorkerModule();
+  const products = [item('WHISKAS', 3.24, false, 2), item('RACAO', 10, true)];
+
+  const result = findCombinationHeuristic(products, 100, inventoryOf(products), 40, undefined, 16);
+
+  assert.equal(result.diff, 0);
+  assert.ok(fractionalCents(result, products) > 1600);
+});
+
 test('a low value prefers a fractional product that closes it', async () => {
   const { findCombinationHeuristic } = await loadWorkerModule();
   const products = [item('UN', 4, false), item('GRANEL', 40, true)];

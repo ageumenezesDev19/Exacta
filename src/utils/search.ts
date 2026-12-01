@@ -1,5 +1,5 @@
 import { Product, roundToThousandth } from './inventory';
-import { valueBand } from './fractioning';
+import { WHOLE_SHORTFALL_TOLERANCE, valueBand } from './fractioning';
 
 interface ProductWithDifference extends Product {
   Difference?: number;
@@ -63,9 +63,12 @@ const pickBest = (
 
   const cutoffCents = Math.round((cutoff ?? 0) * 100);
   const allowed = candidates.filter(c => !c.fractional || Math.round(c.total * 100) <= cutoffCents);
-  if (allowed.length === 0) return minBy(candidates, byClosestThenRanking);
   const isOver = (c: SingleProductResult) => Number(Math.round(c.total * 100) > targetCents);
-  return minBy(allowed, (a, b) => isOver(a) - isOver(b) || byClosestThenRanking(a, b));
+  const preferred = minBy(allowed, (a, b) => isOver(a) - isOver(b) || byClosestThenRanking(a, b));
+  // Whole products that stop far from the value are no answer: the fraction closes it instead.
+  const toleranceCents = Math.round(WHOLE_SHORTFALL_TOLERANCE * 100);
+  if (!preferred || preferred.differenceCents > toleranceCents) return minBy(candidates, byClosestThenRanking);
+  return preferred;
 };
 
 export function findSingleProductResult(
