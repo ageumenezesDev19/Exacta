@@ -101,6 +101,27 @@ test('a high value with no exact whole product falls short with the nearest whol
   assert.equal(result?.total, 99.6);
 });
 
+// The Ração profile: R$ 100 with no whole product anywhere near it returned two R$ 3,24
+// sachets and "falta R$ 93,52".
+test('a high value whose nearest whole product falls far short takes the exact fractional one', async () => {
+  const { findSingleProductResult } = await loadSearchModule();
+
+  const result = findSingleProductResult([whole('W', 3.24, { quantity: 2 }), loose('R', 10)], 100, { cutoff: 16 });
+
+  assert.equal(result?.code, 'R');
+  assert.equal(result?.differenceCents, 0);
+});
+
+test('a whole product up to R$ 5 short is kept, a cent more and the fraction closes it', async () => {
+  const { findSingleProductResult } = await loadSearchModule();
+
+  const within = findSingleProductResult([whole('E', 95, { quantity: 1 }), loose('R', 10)], 100, { cutoff: 16 });
+  const beyond = findSingleProductResult([whole('E', 94.99, { quantity: 1 }), loose('R', 10)], 100, { cutoff: 16 });
+
+  assert.equal(within?.code, 'E');
+  assert.equal(beyond?.code, 'R');
+});
+
 test('a high value with nothing whole below it still returns a result', async () => {
   const { findSingleProductResult } = await loadSearchModule();
 

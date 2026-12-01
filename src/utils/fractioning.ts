@@ -91,6 +91,9 @@ export const automaticCutoff = (products: PricedProduct[]): number | null => {
   return Math.round(median * 100) / 100;
 };
 
+/** How far below a high value whole products may stop before a fraction closes it instead, in reais. */
+export const WHOLE_SHORTFALL_TOLERANCE = 5;
+
 /** Low values prefer fractional products; high values prefer whole ones, a fraction only completing them. */
 export const valueBand = (target: number, cutoff: number | null): ValueBand =>
   cutoff === null || target < cutoff ? 'low' : 'high';

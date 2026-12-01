@@ -1,6 +1,6 @@
 // src/workers/combinationWorker.ts
 
-import { valueBand } from '../utils/fractioning';
+import { WHOLE_SHORTFALL_TOLERANCE, valueBand } from '../utils/fractioning';
 
 interface Product {
   code: string;
@@ -49,9 +49,9 @@ export const findCombinationHeuristic = (
   products.forEach(p => productsInCents.set(p.code, Math.round(p.price * 100)));
 
   // Low values reach for fractional products first. High values go through whole ones first and
-  // let fractions only complete the rest, never carrying more than the cutoff between them.
+  // let fractions only complete the rest, within the cutoff while whole ones can get near.
   const isHigh = valueBand(targetPrice, cutoff) === 'high';
-  const fractionalBudgetCents = isHigh ? Math.round((cutoff ?? 0) * 100) : Infinity;
+  let fractionalBudgetCents = isHigh ? Math.round((cutoff ?? 0) * 100) : Infinity;
   const inBandOrder = (ordered: Product[]) => {
     const whole = ordered.filter(p => !p.fractional);
     const fractional = ordered.filter(p => p.fractional);
@@ -125,22 +125,25 @@ export const findCombinationHeuristic = (
     }
   };
 
-  // Iteration 1: pure descending price
-  const descProducts = inBandOrder([...products].sort((a, b) => b.price - a.price));
-  greedySearch(descProducts);
-  
-  // Iteration 2: pure ascending price
-  const ascProducts = inBandOrder([...products].sort((a, b) => a.price - b.price));
-  greedySearch(ascProducts);
-
-  // Iterations: Randomized greedy for up to timeoutMs
   let iterations = 0;
-  while (Date.now() - startTime < timeoutMs && minDiff > 0) {
-     iterations++;
-     const shuffled = inBandOrder([...products].sort(() => Math.random() - 0.5));
-     greedySearch(shuffled);
+  const runPasses = (deadline: number) => {
+    // Pure descending, then pure ascending price, then randomized greedy until the deadline.
+    greedySearch(inBandOrder([...products].sort((a, b) => b.price - a.price)));
+    greedySearch(inBandOrder([...products].sort((a, b) => a.price - b.price)));
+    while (Date.now() < deadline && minDiff > 0) {
+       iterations++;
+       greedySearch(inBandOrder([...products].sort(() => Math.random() - 0.5)));
+    }
+  };
+
+  // A high value gets half the time under the cutoff. If whole products still stop more than the
+  // tolerance away, the cap is lifted for the rest: whole ones still go first, a fraction closes it.
+  runPasses(startTime + (isHigh ? timeoutMs / 2 : timeoutMs));
+  if (isHigh && minDiff > 0) {
+    if (minDiff > Math.round(WHOLE_SHORTFALL_TOLERANCE * 100)) fractionalBudgetCents = Infinity;
+    runPasses(startTime + timeoutMs);
   }
-  
+
   console.log(`[combinationWorker] completed ${iterations} randomized iterations. Best diff: ${minDiff / 100}`);
 
   // Accept if it's within tolerance or if it's the absolute best we found.
